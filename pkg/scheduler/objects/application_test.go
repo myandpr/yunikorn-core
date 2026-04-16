@@ -97,6 +97,18 @@ func TestNewApplication(t *testing.T) {
 	assert.Assert(t, resources.Equals(app.placeholderAsk, res), "placeholder ask not set as expected")
 }
 
+func TestApplicationSummaryIncludesDerivedJobID(t *testing.T) {
+	app := newApplication(appID1, "default", "root.test")
+	res := resources.NewResourceFromMap(map[string]resources.Quantity{"memory": 1, "vcore": 1})
+	ask := newAllocationAsk(aKey, appID1, res)
+	ask.tags[siCommon.DomainK8s+siCommon.GroupLabel+"ray.io/cluster"] = "rayjob-cs4j5-000005-raycluster-97xkx"
+
+	app.AddAllocation(NewAllocation("uuid-1", nodeID1, instType1, ask))
+	summary := app.GetApplicationSummary("rm-1")
+
+	assert.Equal(t, summary.JobID, "rayjob-cs4j5-000005")
+}
+
 // test basic reservations
 func TestAppReservation(t *testing.T) {
 	app := newApplication(appID1, "default", "root.unknown")

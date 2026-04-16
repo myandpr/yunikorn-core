@@ -83,6 +83,7 @@ type Application struct {
 	sortedRequests    []*AllocationAsk
 	user              security.UserGroup  // owner of the application
 	tags              map[string]string   // application tags used in scheduling
+	jobID             string              // external job identifier derived from task metadata
 	allocatedResource *resources.Resource // total allocated resources
 
 	usedResource *resources.UsedResource // keep track of resource usage of the application
@@ -116,6 +117,7 @@ type ApplicationSummary struct {
 	SubmissionTime time.Time
 	StartTime      time.Time
 	FinishTime     time.Time
+	JobID          string
 	User           string
 	Queue          string
 	State          string
@@ -129,6 +131,7 @@ func (as *ApplicationSummary) DoLogging() {
 		zap.Int64("submissionTime", as.SubmissionTime.UnixMilli()),
 		zap.Int64("startTime", as.StartTime.UnixMilli()),
 		zap.Int64("finishTime", as.FinishTime.UnixMilli()),
+		zap.String("jobID", as.JobID),
 		zap.String("user", as.User),
 		zap.String("queue", as.Queue),
 		zap.String("state", as.State),
@@ -146,6 +149,7 @@ func (sa *Application) GetApplicationSummary(rmID string) *ApplicationSummary {
 		SubmissionTime: sa.SubmissionTime,
 		StartTime:      sa.startTime,
 		FinishTime:     sa.finishedTime,
+		JobID:          sa.jobID,
 		User:           sa.user.User,
 		Queue:          sa.queuePath,
 		State:          state,
@@ -1625,6 +1629,9 @@ func (sa *Application) AddAllocation(info *Allocation) {
 // Add the Allocation to the application
 // No locking must be called while holding the lock
 func (sa *Application) addAllocationInternal(info *Allocation) {
+	if sa.jobID == "" {
+		sa.jobID = deriveJobIDFromAllocation(info)
+	}
 	// placeholder allocations do not progress the state of the app and are tracked in a separate total
 	if info.IsPlaceholder() {
 		// when we have the first placeholder allocation start the placeholder timer.
@@ -1665,6 +1672,21 @@ func (sa *Application) addAllocationInternal(info *Allocation) {
 		sa.maxAllocatedResource = resources.ComponentWiseMax(sa.allocatedResource, sa.maxAllocatedResource)
 	}
 	sa.allocations[info.GetUUID()] = info
+}
+
+func deriveJobIDFromAllocation(info *Allocation) string {
+	if info == nil {
+		return ""
+	}
+	clusterName := info.GetTagsClone()[siCommon.DomainK8s+siCommon.GroupLabel+"ray.io/cluster"]
+	if clusterName == "" {
+		return ""
+	}
+	parts := strings.SplitN(clusterName, "-raycluster-", 2)
+	if len(parts) != 2 {
+		return ""
+	}
+	return parts[0]
 }
 
 // Increase user resource usage

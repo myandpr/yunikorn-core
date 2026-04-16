@@ -94,7 +94,7 @@ func NewAllocation(uuid, nodeID string, instType string, ask *AllocationAsk) *Al
 		instType:          instType,
 		partitionName:     common.GetPartitionNameWithoutClusterID(ask.GetPartitionName()),
 		uuid:              uuid,
-		tags:              ask.GetTagsClone(),
+		tags:              ask.GetTagsClone(), //获取tag
 		priority:          ask.GetPriority(),
 		allocatedResource: ask.GetAllocatedResource().Clone(),
 		taskGroupName:     ask.GetTaskGroup(),
